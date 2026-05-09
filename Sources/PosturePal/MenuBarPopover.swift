@@ -8,20 +8,13 @@ struct MenuBarPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-
-            if let nudge = viewModel.activeNudge {
-                nudgeView(nudge)
-            } else {
-                statusView
-            }
-
+            statusCard
             controls
-
             Divider()
-
             footer
         }
         .padding(18)
+        .frame(width: 340, alignment: .leading)
         .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: viewModel.state) { _, newState in
             animateNudge = newState == .nudge
@@ -55,87 +48,72 @@ struct MenuBarPopover: View {
         }
     }
 
-    private var statusView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if viewModel.state == .good {
-                Text("Hey, good posture.")
-                    .font(.headline)
-                    .foregroundStyle(.green)
-                    .opacity(animateGood ? 1 : 0.75)
-                    .animation(.easeInOut(duration: 0.5).repeatCount(4, autoreverses: true), value: animateGood)
-            }
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(headlineText)
+                .font(.headline)
+                .foregroundStyle(accent)
+                .opacity(viewModel.state == .good && animateGood ? 1 : 0.85)
+                .animation(.easeInOut(duration: 0.5).repeatCount(4, autoreverses: true), value: animateGood)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(alignment: .firstTextBaseline) {
                 Text("\(viewModel.latestReading.score)")
                     .font(.system(size: 42, weight: .bold, design: .rounded))
                     .foregroundStyle(accent)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.25), value: viewModel.latestReading.score)
                 Text("score")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
             }
 
-            Text(viewModel.lastMessage)
+            Text(messageText)
                 .font(.body)
                 .foregroundStyle(.primary)
+                .lineLimit(2, reservesSpace: true)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
+        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var headlineText: String {
+        if viewModel.activeNudge != nil { return "Fix your posture." }
+        switch viewModel.state {
+        case .good: return "Hey, good posture."
+        case .checking: return "Checking quietly..."
+        case .paused: return "Paused."
+        case .cameraDenied: return "Camera access needed."
+        case .cameraUnavailable: return "Camera unavailable."
+        case .needsCalibration: return "Calibrate to begin."
+        default: return "Standing by."
         }
     }
 
-    private func nudgeView(_ nudge: Nudge) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Fix your posture.")
-                .font(.title3.weight(.semibold))
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(viewModel.latestReading.score)")
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .foregroundStyle(accent)
-                Text("score")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            Text("Take one breath, reset your head and shoulders.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private var messageText: String {
+        if viewModel.activeNudge != nil {
+            return "Take one breath, reset your head and shoulders."
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        return viewModel.lastMessage
     }
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if viewModel.profile == nil {
-                    Button {
-                        viewModel.calibrate()
-                    } label: {
-                        Label("Calibrate", systemImage: "scope")
-                    }
-                    .buttonStyle(.borderedProminent)
-                } else if viewModel.state == .paused {
-                    Button {
-                        viewModel.resume()
-                    } label: {
-                        Label("Resume", systemImage: "play.fill")
-                    }
-                } else {
-                    Button {
-                        viewModel.snooze()
-                    } label: {
-                        Label("Snooze 30 min", systemImage: "moon")
-                    }
-
-                    Button {
-                        viewModel.pause()
-                    } label: {
-                        Image(systemName: "pause.fill")
-                    }
-                    .help("Pause posture checks")
+                primaryActionButton
+                Button {
+                    viewModel.state == .paused ? viewModel.resume() : viewModel.pause()
+                } label: {
+                    Image(systemName: viewModel.state == .paused ? "play.fill" : "pause.fill")
                 }
+                .help(viewModel.state == .paused ? "Resume posture checks" : "Pause posture checks")
+                Spacer()
             }
+            .frame(height: 28)
 
             HStack(spacing: 8) {
                 Text("Check interval:")
@@ -146,7 +124,29 @@ struct MenuBarPopover: View {
                 intervalButton(label: "3m", seconds: 180)
                 intervalButton(label: "5m", seconds: 300)
                 intervalButton(label: "10m", seconds: 600)
+                Spacer()
             }
+            .frame(height: 24)
+        }
+    }
+
+    @ViewBuilder
+    private var primaryActionButton: some View {
+        if viewModel.profile == nil {
+            Button {
+                viewModel.calibrate()
+            } label: {
+                Label("Calibrate", systemImage: "scope")
+            }
+            .buttonStyle(.borderedProminent)
+        } else {
+            Button {
+                viewModel.snooze()
+            } label: {
+                Label("Snooze 30 min", systemImage: "moon")
+            }
+            .buttonStyle(.bordered)
+            .disabled(viewModel.state == .paused)
         }
     }
 
