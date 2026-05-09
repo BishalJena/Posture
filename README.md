@@ -1,6 +1,13 @@
 # PosturePal
 
-PosturePal is a native offline macOS menu bar posture detector. It samples the MacBook camera briefly, estimates upper-body posture locally with Apple Vision, compares readings against a personal calibration baseline, and nudges the user gently from the menu bar.
+PosturePal is a native non-invasive offline macOS menu bar posture detector. It samples the MacBook camera briefly, estimates upper-body posture locally with a MediaPipe helper, compares readings against a personal calibration baseline, and nudges the user gently from the menu bar.
+
+## Detector Setup
+
+```sh
+./scripts/setup-detector.sh
+export POSTUREPAL_PYTHON="$PWD/.venv/bin/python"
+```
 
 ## Build
 

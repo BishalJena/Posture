@@ -17,6 +17,7 @@ enum PostureIssue: String, Codable, CaseIterable, Sendable {
     case headForward
     case headTilt
     case shoulderTilt
+    case slouching
     case leaningIn
     case tooClose
     case unknown
@@ -29,6 +30,8 @@ enum PostureIssue: String, Codable, CaseIterable, Sendable {
             "Let your chin soften level for one breath."
         case .shoulderTilt:
             "Let both shoulders settle evenly."
+        case .slouching:
+            "Lift through your chest and stack your ribs over your hips."
         case .leaningIn:
             "Bring the screen to you, not you to the screen."
         case .tooClose:
@@ -43,6 +46,7 @@ enum PostureIssue: String, Codable, CaseIterable, Sendable {
         case .headForward: "Head drift"
         case .headTilt: "Head tilt"
         case .shoulderTilt: "Shoulders"
+        case .slouching: "Slouching"
         case .leaningIn: "Leaning"
         case .tooClose: "Distance"
         case .unknown: "Reset"
@@ -84,7 +88,7 @@ struct PoseObservation: Equatable, Sendable {
     var confidence: Double
 
     var hasUsableUpperBody: Bool {
-        headCenter != nil && leftShoulder != nil && rightShoulder != nil && confidence >= 0.45
+        headCenter != nil && leftShoulder != nil && rightShoulder != nil && confidence >= 0.2
     }
 }
 
@@ -93,6 +97,10 @@ struct PostureFeatures: Codable, Equatable, Sendable {
     var headOffsetY: Double
     var shoulderSlope: Double
     var torsoLean: Double
+    var neckAngleDeg: Double = 0
+    var shoulderAngleDeg: Double = 0
+    var torsoLeanAngleDeg: Double = 0
+    var upperBodyScale: Double = 0
     var faceWidth: Double
     var confidence: Double
 
@@ -101,9 +109,51 @@ struct PostureFeatures: Codable, Equatable, Sendable {
         headOffsetY: 0,
         shoulderSlope: 0,
         torsoLean: 0,
+        neckAngleDeg: 0,
+        shoulderAngleDeg: 0,
+        torsoLeanAngleDeg: 0,
+        upperBodyScale: 0,
         faceWidth: 0,
         confidence: 0
     )
+
+    init(
+        headOffsetX: Double,
+        headOffsetY: Double,
+        shoulderSlope: Double,
+        torsoLean: Double,
+        neckAngleDeg: Double = 0,
+        shoulderAngleDeg: Double = 0,
+        torsoLeanAngleDeg: Double = 0,
+        upperBodyScale: Double = 0,
+        faceWidth: Double,
+        confidence: Double
+    ) {
+        self.headOffsetX = headOffsetX
+        self.headOffsetY = headOffsetY
+        self.shoulderSlope = shoulderSlope
+        self.torsoLean = torsoLean
+        self.neckAngleDeg = neckAngleDeg
+        self.shoulderAngleDeg = shoulderAngleDeg
+        self.torsoLeanAngleDeg = torsoLeanAngleDeg
+        self.upperBodyScale = upperBodyScale
+        self.faceWidth = faceWidth
+        self.confidence = confidence
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        headOffsetX = try container.decode(Double.self, forKey: .headOffsetX)
+        headOffsetY = try container.decode(Double.self, forKey: .headOffsetY)
+        shoulderSlope = try container.decode(Double.self, forKey: .shoulderSlope)
+        torsoLean = try container.decode(Double.self, forKey: .torsoLean)
+        neckAngleDeg = try container.decodeIfPresent(Double.self, forKey: .neckAngleDeg) ?? 0
+        shoulderAngleDeg = try container.decodeIfPresent(Double.self, forKey: .shoulderAngleDeg) ?? 0
+        torsoLeanAngleDeg = try container.decodeIfPresent(Double.self, forKey: .torsoLeanAngleDeg) ?? 0
+        upperBodyScale = try container.decodeIfPresent(Double.self, forKey: .upperBodyScale) ?? 0
+        faceWidth = try container.decode(Double.self, forKey: .faceWidth)
+        confidence = try container.decode(Double.self, forKey: .confidence)
+    }
 }
 
 struct CalibrationProfile: Codable, Equatable, Sendable {
@@ -116,17 +166,20 @@ struct CalibrationProfile: Codable, Equatable, Sendable {
     var features: PostureFeatures
     var sensitivity: Sensitivity
     var metadata: DeviceMetadata
+    var detectorMetrics: [String: Double]?
 
     init(
         createdAt: Date,
         features: PostureFeatures,
         sensitivity: Sensitivity,
-        metadata: DeviceMetadata
+        metadata: DeviceMetadata,
+        detectorMetrics: [String: Double]? = nil
     ) {
         self.createdAt = createdAt
         self.features = features
         self.sensitivity = sensitivity
         self.metadata = metadata
+        self.detectorMetrics = detectorMetrics
     }
 
     init(from decoder: any Decoder) throws {
@@ -136,6 +189,7 @@ struct CalibrationProfile: Codable, Equatable, Sendable {
         sensitivity = try container.decode(Sensitivity.self, forKey: .sensitivity)
         metadata = try container.decodeIfPresent(DeviceMetadata.self, forKey: .metadata)
             ?? DeviceMetadata(deviceModel: "Unknown Device", cameraName: "Unknown Camera")
+        detectorMetrics = try container.decodeIfPresent([String: Double].self, forKey: .detectorMetrics)
     }
 }
 

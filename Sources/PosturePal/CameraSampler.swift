@@ -12,8 +12,10 @@ final class CameraSampler: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
     private let estimator = VisionPoseEstimator()
     private let queue = DispatchQueue(label: "app.posturepal.camera")
     private var completion: ((Result<[PoseObservation], CameraSamplerError>) -> Void)?
+    private var streamHandler: ((PoseObservation) -> Void)?
     private var observations: [PoseObservation] = []
     private var isRunningSample = false
+    private var isStreaming = false
 
     var cameraName: String {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified)?.localizedName ?? "Unknown Camera"
@@ -49,17 +51,49 @@ final class CameraSampler: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
         }
     }
 
+    func startContinuousObservations(_ handler: @escaping @Sendable (PoseObservation) -> Void) async throws {
+        guard await requestPermission() else {
+            throw CameraSamplerError.denied
+        }
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                guard !self.isRunningSample, !self.isStreaming else {
+                    continuation.resume(throwing: CameraSamplerError.alreadyRunning)
+                    return
+                }
+                guard self.configureSession() else {
+                    continuation.resume(throwing: CameraSamplerError.unavailable)
+                    return
+                }
+
+                self.streamHandler = handler
+                self.isStreaming = true
+                self.session.startRunning()
+                continuation.resume()
+            }
+        }
+    }
+
+    func stopContinuousObservations() {
+        queue.async {
+            guard self.isStreaming else { return }
+            self.isStreaming = false
+            self.streamHandler = nil
+            self.session.stopRunning()
+        }
+    }
+
     private func startSample(
         duration: TimeInterval,
         completion: @escaping (Result<[PoseObservation], CameraSamplerError>) -> Void
     ) {
-        guard !isRunningSample else {
+        guard !isRunningSample, !isStreaming else {
             completion(.failure(.alreadyRunning))
             return
         }
 
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified),
-              let input = try? AVCaptureDeviceInput(device: device) else {
+        guard configureSession() else {
             completion(.failure(.unavailable))
             return
         }
@@ -67,23 +101,6 @@ final class CameraSampler: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
         observations = []
         self.completion = completion
         isRunningSample = true
-
-        session.beginConfiguration()
-        session.sessionPreset = .medium
-        session.inputs.forEach { session.removeInput($0) }
-        session.outputs.forEach { session.removeOutput($0) }
-
-        if session.canAddInput(input) {
-            session.addInput(input)
-        }
-
-        let output = AVCaptureVideoDataOutput()
-        output.alwaysDiscardsLateVideoFrames = true
-        output.setSampleBufferDelegate(self, queue: queue)
-        if session.canAddOutput(output) {
-            session.addOutput(output)
-        }
-        session.commitConfiguration()
 
         session.startRunning()
         queue.asyncAfter(deadline: .now() + duration) {
@@ -106,8 +123,47 @@ final class CameraSampler: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
-        if observations.count < 18 {
-            observations.append(estimator.estimate(from: sampleBuffer))
+        let observation = estimator.estimate(from: sampleBuffer)
+
+        if isStreaming {
+            streamHandler?(observation)
+            return
         }
+
+        // Keep a rolling sample across the whole capture window instead of
+        // only the first frames, which makes calibration/confidence brittle.
+        observations.append(observation)
+        if observations.count > 120 {
+            observations.removeFirst(observations.count - 120)
+        }
+    }
+
+    private func configureSession() -> Bool {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified),
+              let input = try? AVCaptureDeviceInput(device: device) else {
+            return false
+        }
+
+        session.beginConfiguration()
+        session.sessionPreset = .medium
+        session.inputs.forEach { session.removeInput($0) }
+        session.outputs.forEach { session.removeOutput($0) }
+
+        guard session.canAddInput(input) else {
+            session.commitConfiguration()
+            return false
+        }
+        session.addInput(input)
+
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: queue)
+        guard session.canAddOutput(output) else {
+            session.commitConfiguration()
+            return false
+        }
+        session.addOutput(output)
+        session.commitConfiguration()
+        return true
     }
 }

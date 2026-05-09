@@ -6,11 +6,13 @@ swift build -c release
 APP_DIR=".build/PosturePal.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS="$CONTENTS/MacOS"
+RESOURCES="$CONTENTS/Resources"
 
 rm -rf "$APP_DIR"
-mkdir -p "$MACOS"
+mkdir -p "$MACOS" "$RESOURCES"
 
 cp ".build/release/PosturePal" "$MACOS/PosturePal"
+cp "tools/posture_detector/posture_detector.py" "$RESOURCES/posture_detector.py"
 
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

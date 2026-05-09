@@ -16,3 +16,9 @@ func average(_ values: [Double]) -> Double {
     guard !values.isEmpty else { return 0 }
     return values.reduce(0, +) / Double(values.count)
 }
+
+extension Double {
+    func atan2Degrees(over x: Double) -> Double {
+        (atan2(self, x) * 180) / .pi
+    }
+}

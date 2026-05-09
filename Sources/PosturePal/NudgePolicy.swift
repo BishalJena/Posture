@@ -63,6 +63,7 @@ final class NudgePolicy {
         case .headForward: "Head drifted forward"
         case .headTilt: "Small head reset"
         case .shoulderTilt: "Shoulders look uneven"
+        case .slouching: "Slouching detected"
         case .leaningIn: "You moved toward the screen"
         case .tooClose: "A little close"
         case .unknown: "Tiny reset?"

@@ -38,7 +38,7 @@ final class VisionPoseEstimator: @unchecked Sendable {
         )
 
         guard let body else {
-            observation.confidence = face == nil ? 0 : 0.35
+            observation.confidence = face == nil ? 0 : 0.5
             return observation
         }
 
@@ -55,10 +55,13 @@ final class VisionPoseEstimator: @unchecked Sendable {
         observation.rightHip = rightHip?.location
         observation.headCenter = nose?.location ?? neck?.location ?? faceCenter(face)
 
-        let confidences = [leftShoulder, rightShoulder, leftHip, rightHip, nose, neck]
-            .compactMap { $0?.confidence }
-            .map(Double.init)
-        observation.confidence = average(confidences)
+        let keypoints = [leftShoulder, rightShoulder, leftHip, rightHip, nose, neck]
+        let visibleCount = keypoints.compactMap { $0 }.count
+        var confidence = Double(visibleCount) / Double(keypoints.count)
+        if face != nil {
+            confidence = max(confidence, 0.5)
+        }
+        observation.confidence = confidence
         return observation
     }
 }
@@ -67,7 +70,7 @@ private func recognizedPoint(
     _ name: VNHumanBodyPoseObservation.JointName,
     in observation: VNHumanBodyPoseObservation
 ) -> VNRecognizedPoint? {
-    guard let point = try? observation.recognizedPoint(name), point.confidence >= 0.25 else {
+    guard let point = try? observation.recognizedPoint(name), point.confidence >= 0.15 else {
         return nil
     }
     return point

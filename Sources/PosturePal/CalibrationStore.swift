@@ -14,7 +14,7 @@ final class CalibrationStore {
 
     func loadProfile() -> CalibrationProfile? {
         guard let data = try? Data(contentsOf: profileURL) else { return nil }
-        return try? JSONDecoder().decode(CalibrationProfile.self, from: data)
+        return try? JSONDecoder.iso8601.decode(CalibrationProfile.self, from: data)
     }
 
     func saveProfile(_ profile: CalibrationProfile) {
@@ -28,7 +28,7 @@ final class CalibrationStore {
 
     func loadPreferences() -> AppPreferences {
         guard let data = try? Data(contentsOf: preferencesURL),
-              let preferences = try? JSONDecoder().decode(AppPreferences.self, from: data) else {
+              let preferences = try? JSONDecoder.iso8601.decode(AppPreferences.self, from: data) else {
             return AppPreferences()
         }
         return preferences
@@ -46,5 +46,13 @@ private extension JSONEncoder {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return encoder
+    }
+}
+
+private extension JSONDecoder {
+    static var iso8601: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
     }
 }

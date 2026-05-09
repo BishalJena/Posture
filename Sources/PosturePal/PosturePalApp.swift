@@ -1,21 +1,25 @@
+import AppKit
 import SwiftUI
 
 @main
 struct PosturePalApp: App {
-    @StateObject private var viewModel = MenuBarViewModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarPopover(viewModel: viewModel)
-                .frame(width: 340)
-        } label: {
-            MenuBarGlyph(state: viewModel.state)
-        }
-        .menuBarExtraStyle(.window)
-
         Settings {
-            SettingsView(viewModel: viewModel)
+            SettingsView(viewModel: appDelegate.viewModel)
                 .frame(width: 420, height: 360)
         }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let viewModel = MenuBarViewModel()
+    private var statusController: StatusItemController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        statusController = StatusItemController(viewModel: viewModel)
     }
 }
